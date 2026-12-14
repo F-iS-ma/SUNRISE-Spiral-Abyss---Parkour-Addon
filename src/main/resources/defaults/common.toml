@@ -1,0 +1,23 @@
+# 기본 보스 웨이브도 assignments.json으로 대체할 수 있게 합니다.
+# Permit assignments to replace boss waves.
+allow_boss_replacement = false
+# true이면 재도전 시 다시 추첨합니다. 낙하 시에는 코스를 유지합니다.
+# Reroll on a fresh attempt only. Falling always keeps the same course.
+reroll_on_retry = false
+
+# 진행 중인 참가자에게만 적용합니다. true이면 해당 행동이나 효과를 허용합니다.
+# These options apply to active participants only. Set true to allow an action or effect.
+allow_place = false
+allow_break = false
+allow_flight = false
+allow_elytra = false
+allow_pearls = false
+allow_teleport = false
+allow_collision = false
+allow_fall_damage = false
+allow_jump_boost = false
+allow_speed = false
+
+# 사용을 제한할 아이템 ID와 태그. 예시 ["example:grappling_hook", "#example:movement"]
+# List item IDs and #tags whose use should be blocked.
+blocked_items = []

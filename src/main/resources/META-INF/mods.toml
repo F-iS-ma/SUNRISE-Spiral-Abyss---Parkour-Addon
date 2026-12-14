@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="spiral_abyss_parkour"
+version="1.0.0"
+displayName="Spiral Abyss: Parkour Extension"
+description='''Configurable in-arena parkour waves, structure editing and recovery for Spiral Abyss.'''
+
+[[dependencies.spiral_abyss_parkour]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.4,48)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.spiral_abyss_parkour]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.spiral_abyss_parkour]]
+modId="spiral_abyss"
+mandatory=true
+versionRange="[1.0.9]"
+ordering="AFTER"
+side="BOTH"

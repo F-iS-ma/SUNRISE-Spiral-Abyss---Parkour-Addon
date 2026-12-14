@@ -1,0 +1,33 @@
+{
+  "id": "hard_01",
+  "display_name": "노을의 징검다리",
+  "enabled": true,
+  "structure": "hard_01.nbt",
+  "difficulty": "hard",
+  "spawn": {
+    "x": 6.5,
+    "y": 3,
+    "z": 2.5,
+    "yaw": 0,
+    "pitch": 12
+  },
+  "goal": {
+    "min": [
+      5,
+      7,
+      43
+    ],
+    "max": [
+      8,
+      10,
+      46
+    ]
+  },
+  "fall_y": -2,
+  "completion": {
+    "mode": "COUNT",
+    "required_players": 1
+  },
+  "time_limit_seconds": 0,
+  "weight": 2
+}

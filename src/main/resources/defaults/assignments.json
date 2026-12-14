@@ -1,0 +1,12 @@
+{
+  "assignments": [
+    {
+      "floor": 1,
+      "wave": 2,
+      "selection": "fixed",
+      "courses": [
+        "easy_01"
+      ]
+    }
+  ]
+}

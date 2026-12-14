@@ -1,0 +1,33 @@
+{
+  "id": "normal_01",
+  "display_name": "자수정 능선",
+  "enabled": true,
+  "structure": "normal_01.nbt",
+  "difficulty": "normal",
+  "spawn": {
+    "x": 7.5,
+    "y": 3,
+    "z": 2.5,
+    "yaw": 0,
+    "pitch": 12
+  },
+  "goal": {
+    "min": [
+      3,
+      6,
+      38
+    ],
+    "max": [
+      6,
+      9,
+      41
+    ]
+  },
+  "fall_y": -2,
+  "completion": {
+    "mode": "ALL",
+    "required_players": 1
+  },
+  "time_limit_seconds": 0,
+  "weight": 5
+}

@@ -1,0 +1,54 @@
+// -PcoreOnly runs the independent rules/configuration tests without game downloads.
+buildscript {
+    if (!project.hasProperty('coreOnly')) {
+        repositories {
+            maven { url = 'https://maven.minecraftforge.net/' }
+            mavenCentral()
+        }
+        dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.+' }
+    }
+}
+apply plugin: 'java'
+
+group = 'dev.abyss.parkour'
+version = '1.0.0'
+base.archivesName = 'spiral_abyss_parkour-1.20.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+repositories { mavenCentral() }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+    // All injection points target stable mod symbols or explicit dual vanilla selectors.
+    options.compilerArgs += ['-proc:none']
+}
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.3'
+}
+test { useJUnitPlatform() }
+
+if (project.hasProperty('coreOnly')) {
+    sourceSets.main.java.include 'dev/abyss/parkour/config/**', 'dev/abyss/parkour/core/**'
+    dependencies {
+        implementation 'com.google.code.gson:gson:2.10'
+        implementation 'com.electronwill.night-config:toml:3.6.4'
+    }
+    jar.enabled = false
+} else {
+    apply plugin: 'net.minecraftforge.gradle'
+    minecraft { mappings channel: 'official', version: '1.20.1' }
+    def abyss = file('libs/SpiralAbyss-forge-1.20.1-1.0.9.jar')
+    dependencies {
+        minecraft 'net.minecraftforge:forge:1.20.1-47.4.4'
+        // Only the mod's own methods and fields are used. The dependency stays external.
+        compileOnly files(abyss)
+    }
+    compileJava.doFirst {
+        if (!abyss.isFile()) throw new GradleException("Put the original 1.0.9 Forge JAR at ${abyss}")
+    }
+    jar {
+        manifest.attributes('MixinConfigs': 'spiral_abyss_parkour.mixins.json',
+                'Implementation-Version': project.version)
+        finalizedBy 'reobfJar'
+    }
+}
