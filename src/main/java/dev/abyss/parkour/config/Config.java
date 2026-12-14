@@ -19,13 +19,21 @@ public final class Config {
     private final Map<String, Course> courses;
     private final Map<Slot, Assignment> assignments;
     private final Map<String, byte[]> structures;
+    private final Map<String, byte[]> backgrounds;
 
-    Config(Settings settings, Map<String, Course> courses, Map<Slot, Assignment> assignments, Map<String, byte[]> structures) {
+    Config(Settings settings, Map<String, Course> courses, Map<Slot, Assignment> assignments, Map<String, byte[]> structures,
+           Map<String, byte[]> backgrounds) {
         this.settings = settings;
         this.courses = Collections.unmodifiableMap(new LinkedHashMap<>(courses));
         this.assignments = Map.copyOf(assignments);
         // The loader retains no external reference to the compressed templates.
         this.structures = Map.copyOf(structures);
+        this.backgrounds = Map.copyOf(backgrounds);
+    }
+
+    public byte[] background(String id) {
+        byte[] bytes = backgrounds.get(id);
+        return bytes == null ? null : bytes.clone();
     }
 
     public Settings settings() { return settings; }

@@ -34,11 +34,20 @@ final class Structures {
     static Course.Size read(byte[] nbt) throws IOException { return parse(nbt).size(); }
 
     static Grid parse(byte[] nbt) throws IOException {
+        return parse(nbt, false);
+    }
+
+    static Grid background(byte[] nbt) throws IOException {
+        return parse(nbt, true);
+    }
+
+    private static Grid parse(byte[] nbt, boolean background) throws IOException {
         var tag = decode(nbt);
         var dimensions = tag.getList("size", Tag.TAG_INT);
         require(dimensions.size() == 3, "size must contain three integers");
         var size = new Course.Size(dimensions.getInt(0), dimensions.getInt(1), dimensions.getInt(2));
-        require(size.x() > 0 && size.x() <= 55 && size.y() > 0 && size.y() <= 35
+        if (background) dev.abyss.parkour.config.ConfigLoader.validateBackground(size);
+        else require(size.x() > 0 && size.x() <= 55 && size.y() > 0 && size.y() <= 35
                 && size.z() > 0 && size.z() <= 55, "size must fit 55 x 35 x 55");
         var blocks = tag.getList("blocks", Tag.TAG_COMPOUND);
         var grid = new Grid(size, new BlockState[size.x() * size.y() * size.z()], new HashMap<>());
@@ -50,6 +59,7 @@ final class Structures {
             states[i] = state(palette.getCompound(i));
             // Active fluids and technical blocks can edit cells outside the journal.
             var b = states[i].getBlock();
+            if (background) require(!states[i].hasBlockEntity(), "no block entities in backgrounds");
             require(b != Blocks.COMMAND_BLOCK && b != Blocks.CHAIN_COMMAND_BLOCK &&
                     b != Blocks.REPEATING_COMMAND_BLOCK && b != Blocks.STRUCTURE_BLOCK &&
                     b != Blocks.JIGSAW && b != Blocks.TNT && b != Blocks.LAVA && b != Blocks.WATER
@@ -83,6 +93,8 @@ final class Structures {
         for (int i = 0; i < grid.states.length; i++) {
             if (grid.states[i] != null && grid.states[i].is(Blocks.STRUCTURE_VOID)) grid.states[i] = null;
         }
+        if (background) require(java.util.Arrays.stream(grid.states).anyMatch(s -> s != null && !s.isAir()),
+                "background contains no blocks");
         return grid;
     }
 

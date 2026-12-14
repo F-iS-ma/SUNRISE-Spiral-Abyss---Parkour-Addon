@@ -30,6 +30,7 @@ public final class ConfigLoader {
     public void seed() throws IOException {
         Files.createDirectories(root.resolve("courses"));
         Files.createDirectories(root.resolve("structures"));
+        Files.createDirectories(root.resolve("backgrounds"));
         Path marker = root.resolve(".initialized");
         if (Files.exists(marker)) return;
         for (String path : List.of("common.toml", "assignments.json", "README.md",
@@ -47,6 +48,11 @@ public final class ConfigLoader {
 
     /** Construct a complete snapshot off to the side. The caller publishes only successful loads. */
     public Config load(StructureReader reader) throws IOException {
+        return load(reader, reader);
+    }
+
+    public Config load(StructureReader reader, StructureReader backgroundReader) throws IOException {
+        var backgrounds = new HashMap<String, byte[]>();
         var settings = parse(root.resolve("common.toml"), Settings::parse);
         var courses = new LinkedHashMap<String, Course>();
         var structures = new HashMap<String, byte[]>();
@@ -57,6 +63,20 @@ public final class ConfigLoader {
                 Course course = parse(path, ConfigJson::course);
                 if (courses.putIfAbsent(course.id(), course) != null)
                     throw new IOException(path + " duplicate id " + course.id());
+                if (!validId(course.id())) throw new IOException(path + " invalid id");
+                Path pattern = root.resolve("backgrounds").resolve(course.id() + ".nbt");
+                if (Files.exists(pattern, LinkOption.NOFOLLOW_LINKS)) {
+                    try {
+                        checkFile(pattern, MAX_STRUCTURE);
+                        byte[] bytes = Files.readAllBytes(pattern);
+                        stored += bytes.length;
+                        require(stored <= MAX_TOTAL, "structures exceed 64 MiB in total");
+                        validateBackground(backgroundReader.read(bytes.clone()));
+                        backgrounds.put(course.id(), bytes);
+                    } catch (Exception ex) {
+                        throw new IOException(pattern + " " + ex.getMessage(), ex);
+                    }
+                }
                 String name = course.structure();
                 if (!STRUCTURE.matcher(name).matches())
                     throw new IOException(path + " structure must be a local .nbt filename");
@@ -81,7 +101,12 @@ public final class ConfigLoader {
             }
         }
         var assignments = parse(root.resolve("assignments.json"), text -> ConfigJson.assignments(text, courses));
-        return new Config(settings, courses, assignments, structures);
+        return new Config(settings, courses, assignments, structures, backgrounds);
+    }
+
+    public static void validateBackground(Course.Size size) {
+        require(size.x() >= 1 && size.x() <= 59 && size.x() % 2 == 1 && size.x() == size.z()
+                && size.y() >= 1 && size.y() <= 6, "background requires an odd square 1..59 wide and 1..6 high");
     }
 
     public static String encode(Course course) {
@@ -116,6 +141,13 @@ public final class ConfigLoader {
         require(course.completion().requiredPlayers() >= 1, "completion.required_players must be positive");
         require(course.timeLimitSeconds() >= 0 && course.timeLimitSeconds() <= Integer.MAX_VALUE / 20,
                 "time_limit_seconds must be non-negative and fit the tick counter");
+        require(course.field().animationTicks() >= 0 && course.field().animationTicks() <= 200,
+                "field.animation_ticks must be 0..200");
+        require(course.field().retractTicks() >= 0 && course.field().retractTicks() <= 200,
+                "field.retract_ticks must be 0..200");
+        var stars = course.stars();
+        require(stars.threeSeconds() > 0 && stars.threeSeconds() < stars.twoSeconds()
+                && stars.twoSeconds() < 300, "stars must satisfy 0 < three_seconds < two_seconds < 300");
         require(course.weight() >= 1, "weight must be positive");
     }
 

@@ -142,7 +142,7 @@ def main():
         emit(DEFAULTS / "structures" / course["structure"], structure(size, blocks))
         print(f"{course['id']}: {size}, {len(blocks)} solid blocks")
     emit(DEFAULTS / "assignments.json", {
-        "assignments": [{"floor": 1, "wave": 2, "selection": "fixed", "courses": ["easy_01"]}]
+        "assignments": [{"floor": 1, "courses": ["easy_01", "normal_01", "hard_01"]}]
     })
 
 

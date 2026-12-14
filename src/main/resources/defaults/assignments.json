@@ -2,10 +2,10 @@
   "assignments": [
     {
       "floor": 1,
-      "wave": 2,
-      "selection": "fixed",
       "courses": [
-        "easy_01"
+        "easy_01",
+        "normal_01",
+        "hard_01"
       ]
     }
   ]

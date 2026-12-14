@@ -1,1 +1,2 @@
 0d418fc75f41b276db0e4a621942f2c6fed8f4372665ae6ac4795c6c788a9428  spiral_abyss_parkour-1.20.1-1.0.0.jar
+94cf7e7ded22067c6b7568940c35abd85039d7a156fcf3fd3316980f40a9dc76  spiral_abyss_parkour-1.20.1-1.1.0.jar

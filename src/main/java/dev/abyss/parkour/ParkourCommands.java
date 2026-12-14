@@ -2,6 +2,8 @@ package dev.abyss.parkour;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.core.particles.ParticleTypes;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.pla.spiral_abyss.world.AbyssDimension;
@@ -35,18 +37,20 @@ import java.util.UUID;
 final class ParkourCommands {
     private static final Map<UUID, Draft> DRAFTS = new HashMap<>();
 
+    private static final Map<UUID, Pattern> PATTERNS = new HashMap<>();
+
     private ParkourCommands() {}
 
-    static void logout(UUID player) { DRAFTS.remove(player); }
-    static void clear() { DRAFTS.clear(); }
+    static void logout(UUID player) { DRAFTS.remove(player); PATTERNS.remove(player); }
+    static void clear() { DRAFTS.clear(); PATTERNS.clear(); }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = Commands.literal("abyssparkour").requires(source -> source.hasPermission(2));
         for (String action : List.of("reload", "validate", "list", "stop", "pos1", "pos2",
-                "setspawn", "goal1", "goal2", "setfall", "save")) {
+                "cancelbackground", "setspawn", "goal1", "goal2", "setfall", "save")) {
             root.then(Commands.literal(action).executes(ctx -> execute(ctx.getSource(), action, "")));
         }
-        for (String action : List.of("info", "preview", "test", "create")) {
+        for (String action : List.of("info", "preview", "test", "create", "clearbackground")) {
             var course = Commands.argument("course", StringArgumentType.word());
             if (!action.equals("create")) {
                 course.suggests((ctx, builder) -> {
@@ -60,7 +64,16 @@ final class ParkourCommands {
             root.then(Commands.literal(action).then(course.executes(ctx ->
                     execute(ctx.getSource(), action, StringArgumentType.getString(ctx, "course")))));
         }
-        dispatcher.register(root);
+        var target = Commands.argument("course", StringArgumentType.word())
+                .suggests((ctx, builder) -> Parkour.snapshot() == null ? builder.buildFuture() : SharedSuggestionProvider.suggest(Parkour.config().courses().keySet(), builder))
+                .executes(ctx -> mark(ctx.getSource(), StringArgumentType.getString(ctx, "course"), 0, 1));
+        var radius = Commands.argument("radius", IntegerArgumentType.integer(0, 29))
+                .executes(ctx -> mark(ctx.getSource(), StringArgumentType.getString(ctx, "course"),
+                        IntegerArgumentType.getInteger(ctx, "radius"), 1));
+        radius.then(Commands.argument("height", IntegerArgumentType.integer(1, 6))
+                .executes(ctx -> mark(ctx.getSource(), StringArgumentType.getString(ctx, "course"),
+                        IntegerArgumentType.getInteger(ctx, "radius"), IntegerArgumentType.getInteger(ctx, "height"))));
+        dispatcher.register(root.then(Commands.literal("background").then(target.then(radius))));
     }
 
     private static int execute(CommandSourceStack source, String action, String id) throws CommandSyntaxException {
@@ -79,7 +92,8 @@ final class ParkourCommands {
                     if (course == null) throw error("unknown", id);
                     yield message("info", id, course.displayName(), course.enabled(), course.difficulty(),
                             course.structure(), course.completion().mode().name(), course.completion().requiredPlayers(),
-                            course.fallY(), course.timeLimitSeconds(), course.weight());
+                            course.fallY(), course.timeLimitSeconds(), course.weight(), course.stars().threeSeconds(),
+                            course.stars().twoSeconds(), Parkour.config().background(id) == null ? course.field().theme().name() : "NBT");
                 }
                 case "preview", "test" -> {
                     Parkour.preview(source.getPlayerOrException(), id, action.equals("test"));
@@ -101,13 +115,119 @@ final class ParkourCommands {
         }
     }
 
+    private static Path patternPath(String id) {
+        return Parkour.root().resolve("backgrounds").resolve(id + ".nbt");
+    }
+
+    private static int mark(CommandSourceStack source, String id, int radius, int height) throws CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        if (player.serverLevel().dimension().equals(AbyssDimension.LEVEL)) throw error("abyss");
+        if (Parkour.snapshot() == null || !Parkour.config().courses().containsKey(id)) throw error("unknown", id);
+        if (Files.exists(patternPath(id), LinkOption.NOFOLLOW_LINKS)) throw error("pattern_exists", id);
+        BlockPos origin = player.blockPosition().offset(-radius, -1, -radius);
+        int width = radius * 2 + 1;
+        var pattern = new Pattern(player, id, origin, width, height);
+        PATTERNS.put(player.getUUID(), pattern);
+        pattern.outline();
+        source.sendSuccess(() -> message("pattern", id, width, width, height), false);
+        return 1;
+    }
+
+    static void respawned(ServerPlayer player) {
+        Pattern pattern = PATTERNS.get(player.getUUID());
+        if (pattern != null) pattern.player = player;
+    }
+
+    static void outlines() {
+        for (Pattern pattern : PATTERNS.values()) {
+            if (pattern.ticks > 0 && --pattern.ticks % 10 == 0) pattern.outline();
+        }
+    }
+
+    private static final class Pattern {
+        ServerPlayer player;
+        final ResourceKey<Level> dimension;
+        final String id;
+        final BlockPos origin;
+        final int width, height;
+        int ticks = 600;
+
+        Pattern(ServerPlayer player, String id, BlockPos origin, int width, int height) {
+            this.player = player;
+            this.dimension = player.serverLevel().dimension();
+            this.id = id;
+            this.origin = origin;
+            this.width = width;
+            this.height = height;
+        }
+
+        void outline() {
+            if (player.hasDisconnected() || !player.serverLevel().dimension().equals(dimension)) return;
+            int samples = Math.min(24, width * 2);
+            for (int i = 0; i < samples; i++) {
+                double d = (double) width * i / samples;
+                dot(d, 0); dot(width, d); dot(width - d, width); dot(0, width - d);
+            }
+        }
+
+        void dot(double x, double z) {
+            player.serverLevel().sendParticles(player, ParticleTypes.END_ROD, true,
+                    origin.getX() + x, origin.getY() + height + 0.1, origin.getZ() + z, 1, 0, 0, 0, 0);
+        }
+
+        void save(ServerLevel level) throws Exception {
+            if (!level.dimension().equals(dimension)) throw error("dimension");
+            if (!Parkour.config().courses().containsKey(id)) throw error("unknown", id);
+            var last = origin.offset(width - 1, height - 1, width - 1);
+            if (level.isOutsideBuildHeight(origin) || level.isOutsideBuildHeight(last)
+                    || !level.hasChunksAt(origin, last)) throw error("unloaded");
+            var template = new StructureTemplate();
+            template.fillFromWorld(level, origin, new BlockPos(width, height, width), false, Blocks.STRUCTURE_VOID);
+            var buffer = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(template.save(new CompoundTag()), buffer);
+            byte[] bytes = buffer.toByteArray();
+            Structures.background(bytes);
+            Path file = patternPath(id);
+            if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) throw error("pattern_exists", id);
+            Path temp = Files.createTempFile(file.getParent(), ".pattern-", ".tmp");
+            try {
+                Files.write(temp, bytes);
+                Files.move(temp, file);
+                try { Parkour.reload(); }
+                catch (Exception ex) { Files.deleteIfExists(file); throw ex; }
+            } finally { Files.deleteIfExists(temp); }
+        }
+    }
+
     private static Component edit(ServerPlayer player, String action, String id) throws Exception {
         ServerLevel level = player.serverLevel();
         if (level.dimension().equals(AbyssDimension.LEVEL)) throw error("abyss");
         if (action.equals("create")) {
             checkAvailable(id);
+            PATTERNS.remove(player.getUUID());
             DRAFTS.put(player.getUUID(), new Draft(id, level.dimension()));
             return message("created", id);
+        }
+        if (action.equals("cancelbackground")) {
+            PATTERNS.remove(player.getUUID());
+            return message("cancelled");
+        }
+        if (action.equals("clearbackground")) {
+            if (!Parkour.config().courses().containsKey(id)) throw error("unknown", id);
+            var file = patternPath(id);
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw error("no_pattern", id);
+            Path backup = Files.createTempFile(file.getParent(), id + "-", ".bak");
+            Files.move(file, backup, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            try { Parkour.reload(); }
+            catch (Exception ex) { Files.move(backup, file); throw ex; }
+            return message("pattern_cleared", id, backup.getFileName().toString());
+        }
+        Pattern pattern = PATTERNS.get(player.getUUID());
+        if (pattern != null) {
+            if (!action.equals("save")) throw error("pending");
+            pattern.save(level);
+            PATTERNS.remove(player.getUUID());
+            return message("pattern_saved", pattern.id);
         }
         Draft draft = DRAFTS.get(player.getUUID());
         if (draft == null) throw error("missing");

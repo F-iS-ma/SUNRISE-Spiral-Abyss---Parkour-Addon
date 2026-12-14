@@ -3,6 +3,6 @@
   "minVersion": "0.8.5",
   "package": "dev.abyss.parkour.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["FloorControllerMixin", "ArenaSessionMixin", "CollisionMixin"],
+  "mixins": ["FloorControllerMixin", "FloorPreviewMixin", "ArenaSessionMixin", "CollisionMixin"],
   "injectors": {"defaultRequire": 1}
 }

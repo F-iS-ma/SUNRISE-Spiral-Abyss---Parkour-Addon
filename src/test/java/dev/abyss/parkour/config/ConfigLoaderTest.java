@@ -64,8 +64,10 @@ class ConfigLoaderTest {
     void bundledDefaultsAndEditorRoundTrip() throws IOException {
         Config config = load();
         assertEquals(Set.of("easy_01", "normal_01", "hard_01"), config.courses().keySet());
-        assertEquals("easy_01", config.select(1, 2, 0).id());
-        assertNull(config.select(1, 1, 0));
+        assertEquals("easy_01", config.select(1, 1, 0).id());
+        assertEquals("normal_01", config.select(1, 2, 0).id());
+        assertEquals("hard_01", config.select(1, 3, 0).id());
+        assertNull(config.select(2, 1, 0));
         assertFalse(config.settings().allowBossReplacement());
         assertFalse(config.settings().rerollOnRetry());
         assertTrue(Files.isRegularFile(root.resolve("README.md")));
@@ -106,7 +108,7 @@ class ConfigLoaderTest {
         Config next = load();
         assertArrayEquals(next.structure("normal_01"), next.structure("easy_01"));
         assertArrayEquals(original, previous.structure("easy_01"));
-        assertEquals("easy_01", previous.select(1, 2, 50).id());
+        assertEquals("easy_01", previous.select(1, 1, 50).id());
     }
 
     @Test
@@ -208,5 +210,62 @@ class ConfigLoaderTest {
         invalid("common.toml", "allow_speed");
         Files.writeString(settings, text + "unknown = 123\n");
         invalid("common.toml", "unknown");
+    }
+
+    @Test void handlesLegacyLayoutsWithoutMixedCombat() throws IOException {
+        String original = "{\"assignments\":[{\"floor\":1,\"wave\":2,\"selection\":\"fixed\",\"courses\":[\"easy_01\"]}]}";
+        Files.writeString(assignments, original);
+        var config = load();
+        assertEquals("easy_01", config.select(1, 1, 0).id());
+        assertEquals("normal_01", config.select(1, 2, 0).id());
+        assertEquals("hard_01", config.select(1, 3, 0).id());
+        assertEquals(original, Files.readString(assignments));
+        Files.writeString(assignments, "{\"assignments\":[" + PAIR + "]}");
+        config = load();
+        for (int i = 1; i <= 3; i++) assertNotNull(config.select(2, i, 10));
+        assertNull(config.select(1, 1, 10));
+    }
+
+    @Test void validatesThreeSlotsAndRejectsMixedDuplicates() throws IOException {
+        String seq = "{\"floor\":2,\"courses\":[\"easy_01\",\"normal_01\",\"hard_01\"]}";
+        for (String bad : List.of(seq.replace(",\"hard_01\"", ""), seq + "," + PAIR, seq.replace("hard_01","missing"))) {
+            Files.writeString(assignments, "{\"assignments\":[" + bad + "]}");
+            invalid("assignments.json", "assignments[");
+        }
+    }
+
+    @Test void validatesStarTimesAndOptInThemes() throws IOException {
+        String json = Files.readString(course);
+        var original = load().courses().get("easy_01");
+        assertEquals(Course.Theme.NONE, original.field().theme());
+        var custom = "{\"stars\":{\"three_seconds\":30,\"two_seconds\":75},\"field\":{\"theme\":\"ocean\",\"animation_ticks\":50,\"retract_ticks\":20}," + json.substring(1);
+        Files.writeString(course, custom);
+        var c = load().courses().get("easy_01");
+        assertEquals(3, c.stars().earned(600));
+        assertEquals(2, c.stars().earned(601));
+        assertEquals(new Course.Field(Course.Theme.OCEAN, 50, 20), c.field());
+        assertEquals(c, ConfigJson.course(ConfigLoader.encode(c)));
+        Files.writeString(course, custom.replace(":75", ":30"));
+        invalid("stars");
+        Files.writeString(course, custom.replace(":50", ":201"));
+        invalid("animation_ticks");
+        Files.writeString(course, custom.replace("ocean", "unknown"));
+        invalid("theme");
+    }
+
+    @Test void optionalPatternSnapshotIsStableAcrossChanges() throws IOException {
+        assertNull(load().background("easy_01"));
+        var pattern = root.resolve("backgrounds/easy_01.nbt");
+        Files.write(pattern, new byte[]{5});
+        var config = loader.load(ConfigLoaderTest::bundledHeader, b -> new Course.Size(b[0], 1, b[0]));
+        config.background("easy_01")[0] = 0;
+        Files.write(pattern, new byte[]{4});
+        for (var bad : List.of(new Course.Size(4,1,4), new Course.Size(1,7,1),
+                new Course.Size(61,1,61), new Course.Size(5,1,3))) {
+            assertThrows(IOException.class, () -> loader.load(ConfigLoaderTest::bundledHeader, b -> bad));
+        }
+        assertEquals(5, config.background("easy_01")[0]);
+        Files.delete(pattern);
+        assertNull(load().background("easy_01"));
     }
 }

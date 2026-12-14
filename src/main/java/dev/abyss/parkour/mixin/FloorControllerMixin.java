@@ -2,7 +2,10 @@ package dev.abyss.parkour.mixin;
 
 import com.pla.spiral_abyss.encounter.FloorController;
 import com.pla.spiral_abyss.encounter.WaveChallenges;
-import com.pla.spiral_abyss.encounter.challenge.ChallengeTracker;
+import com.pla.spiral_abyss.encounter.FloorClock;
+import com.pla.spiral_abyss.encounter.data.FloorCatalog;
+import com.pla.spiral_abyss.network.AbyssNetwork;
+import java.util.function.Supplier;
 import com.pla.spiral_abyss.encounter.data.FloorDefinition;
 import com.pla.spiral_abyss.world.ArenaSession;
 import dev.abyss.parkour.Parkour;
@@ -26,7 +29,8 @@ abstract class FloorControllerMixin {
     @Shadow private FloorDefinition floor;
     @Shadow private int waveIndex;
     @Shadow private int waveEnemies;
-    @Shadow private ChallengeTracker challengeTracker;
+    @Shadow @Final private FloorClock clock;
+    @Shadow @Final private Supplier<FloorCatalog.Snapshot> catalog;
     @Shadow private FloorController.State state;
     @Shadow private int delayTicks;
     @Shadow private void complete() { throw new AssertionError(); }
@@ -62,13 +66,30 @@ abstract class FloorControllerMixin {
         }
     }
 
-    // The original deadline, abandonment and challenge updates have already run.
+    @Inject(method = "hudStatus", at = @At("RETURN"), cancellable = true)
+    private void parkour$hud(ServerPlayer viewer, CallbackInfoReturnable<AbyssNetwork.EncounterStatus> ci) {
+        var status = ci.getReturnValue();
+        if (session.endless() || !status.active()) return;
+        boolean ready = status.preparing();
+        if (ready ? Parkour.assigned(Parkour.snapshot(), catalog.get().floors().get(status.floor()))
+                : Parkour.assigned(parkour$config, floor)) {
+            ci.setReturnValue(Parkour.hud(session, status, ready ? 0 : attemptStars[waveIndex]));
+        }
+    }
+
+    // Native abandonment and peaceful-mode checks have already run. Spend only playable ticks.
     @Inject(method = "tick", cancellable = true, at = @At(value = "INVOKE",
-            target = "Lcom/pla/spiral_abyss/encounter/EncounterReinforcements;discover(Ljava/util/UUID;Ljava/util/function/Consumer;)V"))
+            target = "Lcom/pla/spiral_abyss/encounter/FloorClock;tick(Z)Z"))
     private void parkour$step(CallbackInfo ci) {
         if (!parkour$running) return;
         ci.cancel();
-        WaveProgress.Result result = Parkour.tick(session);
+        if (!Parkour.transitioning(session) && clock.tick(true)) {
+            parkour$running = false;
+            fail("time_up");
+            return;
+        }
+        var outcome = Parkour.tick(session);
+        WaveProgress.Result result = outcome.result();
         if (result == WaveProgress.Result.RUNNING) return;
         parkour$running = false;
         if (result != WaveProgress.Result.FINISHED) {
@@ -76,8 +97,8 @@ abstract class FloorControllerMixin {
                     result == WaveProgress.Result.NO_PARTY ? "abandoned" : "spawn_failed");
             return;
         }
-        // 1.0.9 has no completeWave API. Use the original tracker, transition and finalizer.
-        attemptStars[waveIndex] = challengeTracker.stars();
+        // Only a successfully restored course can reach the original reward path.
+        attemptStars[waveIndex] = outcome.stars();
         if (waveIndex + 1 == floor.waves().size()) {
             parkour$config = null;
             complete();

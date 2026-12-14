@@ -4,9 +4,9 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="spiral_abyss_parkour"
-version="1.0.0"
+version="1.1.0"
 displayName="Spiral Abyss: Parkour Extension"
-description='''Configurable in-arena parkour waves, structure editing and recovery for Spiral Abyss.'''
+description='''Timed parkour floors with three courses, optional backgrounds and terrain recovery for Spiral Abyss.'''
 
 [[dependencies.spiral_abyss_parkour]]
 modId="forge"

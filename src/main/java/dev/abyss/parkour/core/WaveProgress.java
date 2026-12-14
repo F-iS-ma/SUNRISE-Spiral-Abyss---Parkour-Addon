@@ -24,6 +24,8 @@ public final class WaveProgress {
         this.course = course;
     }
 
+    public int elapsed() { return elapsed; }
+
     public int remaining(int originalTicks) {
         return course.timeLimitSeconds() == 0 ? originalTicks :
                 Math.min(originalTicks, course.timeLimitSeconds() * 20 - elapsed);

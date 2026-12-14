@@ -28,14 +28,14 @@ public final class Restrictions {
     @SubscribeEvent
     public static void place(BlockEvent.EntityPlaceEvent event) {
         Round round = round(event.getEntity());
-        if (round != null && (!round.settings.allowPlace() || !round.terrain.includes(event.getPos())))
+        if (round != null && (round.transitioning() || !round.settings.allowPlace() || !round.terrain.includes(event.getPos())))
             event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void destroy(BlockEvent.BreakEvent event) {
         Round round = round(event.getPlayer());
-        if (round != null && (!round.settings.allowBreak() || !round.terrain.includes(event.getPos())))
+        if (round != null && (round.transitioning() || !round.settings.allowBreak() || !round.terrain.includes(event.getPos())))
             event.setCanceled(true);
     }
 
@@ -83,7 +83,7 @@ public final class Restrictions {
     public static void fall(LivingFallEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         Round round = Parkour.playing(player);
-        if (round != null && (!round.settings.allowFallDamage() || round.falling(player)))
+        if (round != null && (round.transitioning() || !round.settings.allowFallDamage() || round.falling(player)))
             event.setCanceled(true);
     }
 
@@ -93,6 +93,6 @@ public final class Restrictions {
         Round round = Parkour.playing(player);
         if (round == null) return;
         if (event.getSource().is(DamageTypes.FELL_OUT_OF_WORLD) || event.getSource().is(DamageTypeTags.IS_FALL)
-                && (!round.settings.allowFallDamage() || round.falling(player))) event.setCanceled(true);
+                && (round.transitioning() || !round.settings.allowFallDamage() || round.falling(player))) event.setCanceled(true);
     }
 }

@@ -1,6 +1,7 @@
 package dev.abyss.parkour;
 
 import com.pla.spiral_abyss.encounter.data.FloorDefinition;
+import com.pla.spiral_abyss.network.AbyssNetwork;
 import com.pla.spiral_abyss.encounter.data.MobCategory;
 import com.pla.spiral_abyss.world.AbyssParties;
 import com.pla.spiral_abyss.world.ArenaSession;
@@ -34,7 +35,7 @@ public final class Parkour {
     static Path root() { return FMLPaths.CONFIGDIR.get().resolve(ID); }
 
     static Config validate() throws IOException {
-        Config next = new ConfigLoader(root()).load(Structures::read);
+        Config next = new ConfigLoader(root()).load(Structures::read, bytes -> Structures.background(bytes).size());
         for (var course : next.courses().values()) {
             try { Structures.checkSpawn(course, next.structure(course.id())); }
             catch (Exception ex) {
@@ -86,6 +87,11 @@ public final class Parkour {
     }
 
     @SubscribeEvent
+    public static void respawned(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) ParkourCommands.respawned(player);
+    }
+
+    @SubscribeEvent
     public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
             ParkourCommands.logout(p.getUUID());
@@ -95,14 +101,18 @@ public final class Parkour {
         }
     }
 
-    public static boolean begin(ArenaSession session, Config config, FloorDefinition floor, int index) {
-        if (session.endless()) return false;
-        var wave = floor.waves().get(index);
-        if (!config.settings().allowBossReplacement() &&
-                (!wave.bosses().isEmpty() || wave.categories().getOrDefault(MobCategory.BOSS, 0) > 0
+    // Never replace just the non-boss portion of a protected floor.
+    public static boolean assigned(Config config, FloorDefinition floor) {
+        if (config == null || floor == null || floor.waves().size() != 3
+                || !config.assignments().containsKey(new Config.Slot(floor.number(), 1))) return false;
+        return config.settings().allowBossReplacement() || floor.waves().stream().noneMatch(wave ->
+                !wave.bosses().isEmpty() || wave.categories().getOrDefault(MobCategory.BOSS, 0) > 0
                 || wave.waveTypes().stream().flatMap(t -> t.groups().stream())
-                .anyMatch(g -> g.category() == MobCategory.BOSS))) return false;
+                        .anyMatch(g -> g.category() == MobCategory.BOSS));
+    }
 
+    public static boolean begin(ArenaSession session, Config config, FloorDefinition floor, int index) {
+        if (session.endless() || !assigned(config, floor)) return false;
         var controller = session.controller();
         int number = index + 1;
         long seed = config.settings().rerollOnRetry()
@@ -124,31 +134,74 @@ public final class Parkour {
     private static void open(ArenaSession session, Config config, Course course, Round.Kind kind,
                              List<ServerPlayer> players) throws IOException {
         if (rounds.containsKey(session) || players.isEmpty()) throw new IOException("Arena busy or empty");
-        Terrain terrain = Terrain.place(session, course, config.structure(course.id()));
-        var round = new Round(session, config.settings(), course, terrain, kind);
+        var scene = Terrain.prepare(session, course, config.structure(course.id()), config.background(course.id()));
+        var round = new Round(session, config.settings(), course, scene, kind);
         rounds.put(session, round);
-        try { players.forEach(round::join); }
+        try {
+            scene.ledge(true);
+            players.forEach(round::join);
+        }
         catch (RuntimeException ex) { close(session); throw ex; }
     }
 
-    public static WaveProgress.Result tick(ArenaSession session) {
+    public record Outcome(WaveProgress.Result result, int stars) {}
+
+    public static boolean transitioning(ArenaSession session) {
         Round round = rounds.get(session);
-        if (round == null) return WaveProgress.Result.CLOSED;
+        return round != null && round.transitioning();
+    }
+
+    public static AbyssNetwork.EncounterStatus hud(ArenaSession session, AbyssNetwork.EncounterStatus status, int lastStars) {
+        Round round = rounds.get(session);
+        List<AbyssNetwork.ChallengeView> views;
+        int seconds = status.seconds();
+        if (round == null || round.kind != Round.Kind.WAVE) {
+            views = List.of(new AbyssNetwork.ChallengeView(Component.translatable(lastStars > 0 ?
+                    "parkour.scored" : "parkour.ready", lastStars), 0, 0, lastStars > 0, false));
+        } else {
+            int elapsed = round.elapsed();
+            int earned = elapsed == 0 ? 3 : round.course.stars().earned(elapsed);
+            boolean done = round.transitioning() && elapsed > 0;
+            var limits = round.course.stars();
+            views = List.of(
+                    new AbyssNetwork.ChallengeView(Component.translatable("parkour.finish"), 0, 0, done, false),
+                    new AbyssNetwork.ChallengeView(Component.translatable("parkour.two", limits.twoSeconds()), 0, 0, done && earned >= 2, earned < 2),
+                    new AbyssNetwork.ChallengeView(Component.translatable("parkour.three", limits.threeSeconds()), 0, 0, done && earned == 3, earned < 3));
+            if (round.course.timeLimitSeconds() > 0)
+                seconds = Math.min(seconds, Math.max(0, round.course.timeLimitSeconds() - elapsed / 20));
+        }
+        return new AbyssNetwork.EncounterStatus(true, status.preparing(), status.floor(), status.wave(),
+                0, 0, seconds, status.countdownSeconds(), views);
+    }
+
+    public static Outcome tick(ArenaSession session) {
+        Round round = rounds.get(session);
+        var closed = new Outcome(WaveProgress.Result.CLOSED, 0);
+        if (round == null) return closed;
         try {
-            var outcome = round.tick();
-            if (outcome == WaveProgress.Result.RUNNING) return outcome;
-            return finish(session) ? outcome : WaveProgress.Result.CLOSED;
-        } catch (RuntimeException e) {
+            var result = round.tick();
+            if (result == WaveProgress.Result.RUNNING) return new Outcome(result, 0);
+            List<ServerPlayer> recipients = result == WaveProgress.Result.FINISHED
+                    ? List.copyOf(round.kind == Round.Kind.TEST ? session.players() : session.combatants()) : List.of();
+            if (!finish(session)) return closed;
+            int stars = result == WaveProgress.Result.FINISHED ? round.course.stars().earned(round.elapsed()) : 0;
+            if (stars > 0 && round.kind != Round.Kind.PREVIEW) {
+                String time = String.format(Locale.ROOT, "%.2f", round.elapsed() / 20.0);
+                recipients.forEach(p -> p.sendSystemMessage(Component.translatable(
+                        "parkour.record", round.course.displayName(), time, stars)));
+            }
+            return new Outcome(result, stars);
+        } catch (Exception e) {
             LOG.error("Parkour failed in {}", session.host(), e);
             close(session);
-            return WaveProgress.Result.CLOSED;
+            return closed;
         }
     }
 
     public static boolean contain(ArenaSession session, ServerPlayer player) {
         Round round = rounds.get(session);
         if (round == null || !round.active(player)) return false;
-        if (round.falling(player) || session.bounds().outsidePlayer(player)) round.respawn(player);
+        round.contain(player);
         return true;
     }
 
@@ -207,6 +260,7 @@ public final class Parkour {
     @SubscribeEvent
     public static void tickPreviews(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
+        ParkourCommands.outlines();
         for (var round : List.copyOf(rounds.values())) {
             if (round.kind != Round.Kind.WAVE) tick(round.session);
         }

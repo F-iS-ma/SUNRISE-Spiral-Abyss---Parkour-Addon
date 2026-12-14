@@ -90,6 +90,8 @@ def inspect(path):
 
     controller = check(CONTROLLER, {
         "session": f"L{SESSION};", "floor": f"L{ENCOUNTER}data/FloorDefinition;",
+        "clock": f"L{ENCOUNTER}FloorClock;", "catalog": "Ljava/util/function/Supplier;",
+        "hudStatus": f"({PLAYER})L{BASE}network/AbyssNetwork$EncounterStatus;",
         "waveEnemies": "I", "waveIndex": "I", "attemptStars": "[I", "delayTicks": "I",
         "state": f"L{CONTROLLER}$State;", "challengeTracker": f"L{TRACKER};",
         "start": f"({PLAYER}Lnet/minecraft/world/phys/Vec3;)Z",
@@ -108,6 +110,8 @@ def inspect(path):
         "looting": "()Z",
     })
     check(BASE + "world/AbyssParties", {"sessionFor": f"({PLAYER})L{SESSION};"})
+    check(BASE + "network/AbyssNetwork", {"previews": f"({PLAYER})Ljava/util/List;"}, static=True)
+    check(ENCOUNTER + "FloorClock", {"tick": "(Z)Z"})
     check(TRACKER, {"stars": "()I"})
     check(BASE + "event/AbyssArchitectureRepair", {"edit": f"({LEVEL}Ljava/lang/Runnable;)V"}, static=True)
 

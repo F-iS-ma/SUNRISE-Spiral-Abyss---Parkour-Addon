@@ -43,13 +43,34 @@ final class ConfigJson {
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("completion.mode must be ANY, ALL or COUNT");
         }
+        Course.Field field = Course.Field.DEFAULT;
+        if (c.values.containsKey("field")) {
+            Fields f = c.take("field", Fields.class);
+            String theme = f.values.containsKey("theme") ? f.string("theme") : "NONE";
+            Course.Theme selected;
+            try {
+                selected = Course.Theme.valueOf(theme.toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("field.theme must be NONE, OCEAN, CRYSTAL, EMBER or ABYSS");
+            }
+            field = new Course.Field(selected,
+                    f.values.containsKey("animation_ticks") ? f.integer("animation_ticks") : field.animationTicks(),
+                    f.values.containsKey("retract_ticks") ? f.integer("retract_ticks") : field.retractTicks());
+            f.finish();
+        }
+        var stars = Course.Stars.DEFAULT;
+        if (c.values.containsKey("stars")) {
+            Fields times = c.take("stars", Fields.class);
+            stars = new Course.Stars(times.integer("three_seconds"), times.integer("two_seconds"));
+            times.finish();
+        }
         Course result = new Course(c.string("id"), c.string("display_name"), c.take("enabled", Boolean.class),
                 c.string("structure"), c.string("difficulty"),
                 new Course.Spawn(s.number("x"), s.number("y"), s.number("z"),
                         (float) s.number("yaw"), (float) s.number("pitch")),
                 new Course.Goal(g.point("min"), g.point("max")), c.number("fall_y"),
                 new Course.Completion(mode, rule.integer("required_players")),
-                c.integer("time_limit_seconds"), c.integer("weight"));
+                c.integer("time_limit_seconds"), c.integer("weight"), field, stars);
         s.finish();
         g.finish();
         rule.finish();
@@ -65,7 +86,23 @@ final class ConfigJson {
         for (int i = 0; i < slots.size(); i++) {
             String path = "assignments[" + i + "].";
             if (!(slots.get(i) instanceof Fields a)) throw new IllegalArgumentException(path + "expected object");
-            var slot = new Config.Slot(a.integer("floor"), a.integer("wave"));
+            int floor = a.integer("floor");
+            if (!a.values.containsKey("wave")) {
+                if (floor < 1 || floor > 6) throw new IllegalArgumentException(path + "floor must be 1..6");
+                List<?> ids = a.take("courses", List.class);
+                a.finish();
+                if (ids.size() != 3) throw new IllegalArgumentException(path + "expected three courses");
+                for (int wave = 1; wave <= 3; wave++) {
+                    Object entry = ids.get(wave - 1);
+                    if (!(entry instanceof String id) || !courses.containsKey(id) || !courses.get(id).enabled())
+                        throw new IllegalArgumentException(path + "unknown or disabled course " + entry);
+                    if (result.putIfAbsent(new Config.Slot(floor, wave),
+                            new Config.Assignment("fixed", List.of(id))) != null)
+                        throw new IllegalArgumentException(path + "duplicate floor/wave");
+                }
+                continue;
+            }
+            var slot = new Config.Slot(floor, a.integer("wave"));
             if (slot.floor() < 1 || slot.floor() > 6) throw new IllegalArgumentException(path + "floor must be 1..6");
             if (slot.wave() < 1 || slot.wave() > 3) throw new IllegalArgumentException(path + "wave must be 1..3");
             String selection = a.string("selection");
@@ -87,6 +124,20 @@ final class ConfigJson {
             }
             if (result.putIfAbsent(slot, new Config.Assignment(selection, ids)) != null)
                 throw new IllegalArgumentException(path + "duplicate floor/wave " + slot);
+        }
+        // Keep existing files intact. Recognize the original bundled example in memory only.
+        if (result.size() == 1 && new Config.Assignment("fixed", List.of("easy_01"))
+                .equals(result.get(new Config.Slot(1, 2))) && courses.containsKey("normal_01")
+                && courses.get("normal_01").enabled() && courses.containsKey("hard_01") && courses.get("hard_01").enabled()) {
+            var ids = List.of("easy_01", "normal_01", "hard_01");
+            for (int i = 0; i < 3; i++)
+                result.put(new Config.Slot(1, i + 1), new Config.Assignment("fixed", List.of(ids.get(i))));
+        }
+        // Other legacy partial layouts use the first configured pool for unassigned waves.
+        for (int floor = 1; floor <= 6; floor++) {
+            Config.Assignment first = null;
+            for (int i = 1; i <= 3 && first == null; i++) first = result.get(new Config.Slot(floor, i));
+            if (first != null) for (int i = 1; i <= 3; i++) result.putIfAbsent(new Config.Slot(floor, i), first);
         }
         return result;
     }

@@ -1,5 +1,5 @@
-# 기본 보스 웨이브도 assignments.json으로 대체할 수 있게 합니다.
-# Permit assignments to replace boss waves.
+# true이면 보스가 있는 층 전체도 파쿠르로 교체할 수 있습니다.
+# Permit parkour on floors containing boss waves.
 allow_boss_replacement = false
 # true이면 재도전 시 다시 추첨합니다. 낙하 시에는 코스를 유지합니다.
 # Reroll on a fresh attempt only. Falling always keeps the same course.
