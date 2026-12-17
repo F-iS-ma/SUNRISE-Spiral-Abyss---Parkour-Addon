@@ -10,7 +10,7 @@
 
 이 프로젝트는 [pla_is_me](https://github.com/PlaIsMe)가 제작한 [Spiral Abyss](https://github.com/PlaIsMe/SpiralAbyss)에 파쿠르 도전을 추가하는 **비공식 애드온**입니다. 원본 JAR은 애드온에 포함되지 않으며, **원본 모드가 없으면 실행되지 않습니다.**
 
-원본 저장소를 포크하거나 원본 JAR을 수정할 필요는 없습니다. [CurseForge에서 Minecraft 1.20.1용 Spiral Abyss Forge 1.0.9](https://www.curseforge.com/minecraft/mc-mods/spiral-abyss/files/9887318)를 내려받아 아래 표의 Architectury API 및 애드온과 함께 설치하세요.
+[CurseForge에서 Minecraft 1.20.1용 Spiral Abyss Forge 1.0.9](https://www.curseforge.com/minecraft/mc-mods/spiral-abyss/files/9887318)를 내려받아 아래 표의 Architectury API 및 애드온과 함께 설치하세요.
 
 ## 필수 환경과 의존성 모드
 
