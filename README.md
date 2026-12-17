@@ -6,6 +6,12 @@
 
 > 현재 빌드는 독립 테스트 41건과 원본 JAR의 Mixin 연동 검사를 통과했습니다. 전용 서버와 싱글플레이 실행은 아직 검증하지 못했습니다. 운영 서버에 적용하기 전에 월드 복사본에서 [테스트 절차](TESTING.md)를 확인하세요.
 
+## 원본 모드와의 관계
+
+이 프로젝트는 [pla_is_me](https://github.com/PlaIsMe)가 제작한 [Spiral Abyss](https://github.com/PlaIsMe/SpiralAbyss)에 파쿠르 도전을 추가하는 **비공식 애드온**입니다. 원본 JAR은 애드온에 포함되지 않으며, **원본 모드가 없으면 실행되지 않습니다.**
+
+원본 저장소를 포크하거나 원본 JAR을 수정할 필요는 없습니다. [CurseForge에서 Minecraft 1.20.1용 Spiral Abyss Forge 1.0.9](https://www.curseforge.com/minecraft/mc-mods/spiral-abyss/files/9887318)를 내려받아 아래 표의 Architectury API 및 애드온과 함께 설치하세요.
+
 ## 필수 환경과 의존성 모드
 
 Minecraft Java Edition **1.20.1**과 **Java 17**을 사용하세요. 아래 모드는 모두 Minecraft 1.20.1용 **Forge 버전**을 선택합니다.
